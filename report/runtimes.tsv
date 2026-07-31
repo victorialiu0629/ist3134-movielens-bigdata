@@ -1,0 +1,10 @@
+# IST3134 runtime measurements
+# measured: 2026-07-31 03:36 UTC
+# host: Linux x86_64, 2 vCPU
+# dataset: MovieLens 1M (1,000,209 ratings)
+# repeats: 3 (value below is the median)
+implementation	seconds	runs
+mapreduce	2.03	2.02,2.03,2.04
+pandas	3.98	4.03,3.98,3.95
+spark	20.00	19.87,21.31,20.00
+pandas_parsing	3.58	-
