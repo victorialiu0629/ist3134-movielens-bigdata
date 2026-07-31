@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# IST3134 - Hadoop Streaming pipeline on Amazon EMR.
+#
+# Run on the EMR primary node after staging code and data through S3:
+#   aws s3 cp s3://ist3134-victoria-2026/code/mapreduce/ . --recursive
+#   aws s3 cp s3://ist3134-victoria-2026/data/ratings.dat .
+#   aws s3 cp s3://ist3134-victoria-2026/data/movies.dat .
+#   hdfs dfs -mkdir -p /user/hadoop/movielens
+#   hdfs dfs -put ratings.dat /user/hadoop/movielens/
+#
+# NOTE: this script was authored and reviewed but could not be executed on a
+# cluster; EMR provisioning failed in the lab account (see report Section 3.7).
+# ---------------------------------------------------------------------------
+set -euo pipefail
+
+STREAMING_JAR=/usr/lib/hadoop/hadoop-streaming.jar   # standard EMR path
+IN=/user/hadoop/movielens
+OUT1=/user/hadoop/movielens_out/job1
+OUT2=/user/hadoop/movielens_out/job2
+
+# ---------------- Job 1: per-movie aggregation -----------------------------
+# -files ships the three scripts to every node via the distributed cache.
+# -combiner registers the local pre-aggregator, cutting shuffle traffic ~270x.
+hdfs dfs -rm -r -f "$OUT1"
+hadoop jar "$STREAMING_JAR" \
+  -D mapreduce.job.name="IST3134 Job1 movie aggregation" \
+  -files mapper1.py,reducer1.py,reducer1_combiner.py \
+  -mapper   "python3 mapper1.py" \
+  -combiner "python3 reducer1_combiner.py" \
+  -reducer  "python3 reducer1.py" \
+  -input    "$IN/ratings.dat" \
+  -output   "$OUT1"
+
+# ---------------- Driver step: derive C and m ------------------------------
+# Job 1 output is only ~3,700 rows, so this global-scalar step runs cheaply
+# on the primary node rather than as a third MapReduce job.
+hdfs dfs -cat "$OUT1/part-*" > job1_movie_stats.tsv
+read -r GLOBAL_MEAN MIN_VOTES <<< "$(python3 derive_params.py job1_movie_stats.tsv)"
+echo "Derived parameters: C=$GLOBAL_MEAN  m=$MIN_VOTES"
+
+# ---------------- Job 2: map-side join + top-10 per genre ------------------
+# movies.dat is included in -files: that IS the map-side (broadcast) join,
+# replicating the 170 KB catalogue to every mapper instead of shuffling it.
+# -cmdenv passes the derived parameters into the mapper/reducer processes.
+hdfs dfs -rm -r -f "$OUT2"
+hadoop jar "$STREAMING_JAR" \
+  -D mapreduce.job.name="IST3134 Job2 top10 per genre" \
+  -files mapper2.py,reducer2.py,movies.dat \
+  -cmdenv MOVIES_FILE=movies.dat \
+  -cmdenv GLOBAL_MEAN="$GLOBAL_MEAN" \
+  -cmdenv MIN_VOTES="$MIN_VOTES" \
+  -cmdenv TOP_N=10 \
+  -mapper  "python3 mapper2.py" \
+  -reducer "python3 reducer2.py" \
+  -input   "$OUT1" \
+  -output  "$OUT2"
+
+# ---------------- Inspect and persist results ------------------------------
+hdfs dfs -cat "$OUT2/part-*" | awk -F'\t' '$1=="Drama" && $2<=3'
+hdfs dfs -cat "$OUT2/part-*" > emr_job2_output.tsv
+aws s3 cp emr_job2_output.tsv s3://ist3134-victoria-2026/output/
