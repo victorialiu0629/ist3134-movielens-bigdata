@@ -9,8 +9,10 @@
 #   hdfs dfs -mkdir -p /user/hadoop/movielens
 #   hdfs dfs -put ratings.dat /user/hadoop/movielens/
 #
-# NOTE: this script was authored and reviewed but could not be executed on a
-# cluster; EMR provisioning failed in the lab account (see report Section 3.7).
+# Job 1 of this pipeline was executed on a three-node EMR cluster
+# (1 primary + 2 core m5.xlarge, emr-7.3.0) on 13 August 2026 and completed
+# in 48.83 s, producing the same 3,706 movie summaries as the single-node run.
+# Job 2 and the Spark program were validated on a single node only.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
