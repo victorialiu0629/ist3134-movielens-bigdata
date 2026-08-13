@@ -11,7 +11,25 @@
 #
 # Job 1 of this pipeline was executed on a three-node EMR cluster
 # (1 primary + 2 core m5.xlarge, emr-7.3.0) on 13 August 2026 and completed
-# in 48.83 s, producing the same 3,706 movie summaries as the single-node run.
+# in 48.83 s, producing the same 3,706 movie summaries and the same
+# C = 3.581564, m = 350 as the single-node run.
+#
+# That run was submitted remotely from the development EC2 instance with
+# `aws emr add-steps` and read/wrote S3 directly through EMRFS, rather than
+# by SSH-ing to the primary node and staging into HDFS as described above.
+# Both routes drive the same Hadoop Streaming job; the S3 route avoids the
+# key-pair and security-group setup. The equivalent Job 1 step was:
+#
+#   aws emr add-steps --cluster-id <ID> --steps '[{
+#     "Type":"CUSTOM_JAR","Jar":"command-runner.jar",
+#     "Args":["hadoop-streaming",
+#       "-files","s3://BUCKET/code/mapper1.py,s3://BUCKET/code/reducer1.py,s3://BUCKET/code/reducer1_combiner.py",
+#       "-mapper","python3 mapper1.py",
+#       "-combiner","python3 reducer1_combiner.py",
+#       "-reducer","python3 reducer1.py",
+#       "-input","s3://BUCKET/data/ratings.dat",
+#       "-output","s3://BUCKET/out/job1-1m"]}]'
+#
 # Job 2 and the Spark program were validated on a single node only.
 # ---------------------------------------------------------------------------
 set -euo pipefail
