@@ -26,11 +26,12 @@ ratings.dat and movies.dat in data/.
 
 ## Layout
 
-    code/mapreduce/   Hadoop Streaming pipeline (2 chained jobs, Python)
-    code/spark/       PySpark DataFrame implementation
-    code/baseline/    pandas single-machine comparison
-    output/           Results (all three implementations agree exactly)
-    report/           Figures
+    code/mapreduce/       Hadoop Streaming pipeline (2 chained jobs, Python)
+    code/spark/           PySpark DataFrame implementation
+    code/baseline/        pandas single-machine comparison
+    output/               Results (all three implementations agree exactly)
+    report/               Figures
+    measure_runtimes.sh   Times all three implementations, writes report/runtimes.tsv
 
 ## How to run
 
@@ -41,8 +42,14 @@ ratings.dat and movies.dat in data/.
 ## Cloud
 
 Developed on Amazon EC2 with code and data staged through Amazon S3.
-run_emr.sh contains the Hadoop Streaming commands for Amazon EMR, using
--files for the distributed cache and -cmdenv to pass C and m to the mappers.
+`run_emr.sh` contains the Hadoop Streaming commands for Amazon EMR, using
+`-files` for the distributed cache and `-cmdenv` to pass C and m to the mappers.
+
+Job 1 was executed on a three-node EMR cluster (1 primary + 2 core m5.xlarge,
+emr-7.3.0) on 13 August 2026, completing in 48.83 s. Three reducers ran in
+parallel and wrote three part files plus a `_SUCCESS` marker. The cluster output
+matched the single-node run exactly: 3,706 movie summaries, C = 3.581564,
+m = 350. Job 2 and the Spark program were validated on a single node only.
 
 ## Results
 
@@ -51,6 +58,8 @@ All three implementations produce identical rankings: C = 3.581564, m = 350,
 (Drama, WR 4.4224), The Godfather (Action, WR 4.3966), and Schindler's List
 (War, WR 4.3879). 74.9 percent of movies have fewer than m = 350 ratings and are
 correctly shrunk toward the global mean.
+Measured on a single EC2 t3.medium (median of 3 runs): MapReduce 2.03 s,
+pandas 3.98 s, Spark 20.00 s. See report/runtimes.tsv and report/fig2_runtime.png.
 
 ## Citation
 
