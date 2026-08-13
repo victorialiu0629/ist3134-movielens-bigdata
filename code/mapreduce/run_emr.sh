@@ -2,10 +2,17 @@
 # ---------------------------------------------------------------------------
 # IST3134 - Hadoop Streaming pipeline on Amazon EMR.
 #
+# Set BUCKET to your own S3 bucket before running:
+#   export BUCKET=s3://ist3134-victoria-2026        # Victoria's lab account
+#   export BUCKET=s3://ist3134-taixuiyiu-22038756   # Xui Yiu's lab account
+#
+# Each team member works in a separate AWS Academy account, so the bucket
+# name differs; nothing else in the pipeline changes.
+#
 # Run on the EMR primary node after staging code and data through S3:
-#   aws s3 cp s3://ist3134-victoria-2026/code/mapreduce/ . --recursive
-#   aws s3 cp s3://ist3134-victoria-2026/data/ratings.dat .
-#   aws s3 cp s3://ist3134-victoria-2026/data/movies.dat .
+#   aws s3 cp $BUCKET/code/mapreduce/ . --recursive
+#   aws s3 cp $BUCKET/data/ratings.dat .
+#   aws s3 cp $BUCKET/data/movies.dat .
 #   hdfs dfs -mkdir -p /user/hadoop/movielens
 #   hdfs dfs -put ratings.dat /user/hadoop/movielens/
 #
@@ -23,16 +30,19 @@
 #   aws emr add-steps --cluster-id <ID> --steps '[{
 #     "Type":"CUSTOM_JAR","Jar":"command-runner.jar",
 #     "Args":["hadoop-streaming",
-#       "-files","s3://BUCKET/code/mapper1.py,s3://BUCKET/code/reducer1.py,s3://BUCKET/code/reducer1_combiner.py",
+#       "-files","$BUCKET/code/mapper1.py,$BUCKET/code/reducer1.py,$BUCKET/code/reducer1_combiner.py",
 #       "-mapper","python3 mapper1.py",
 #       "-combiner","python3 reducer1_combiner.py",
 #       "-reducer","python3 reducer1.py",
-#       "-input","s3://BUCKET/data/ratings.dat",
-#       "-output","s3://BUCKET/out/job1-1m"]}]'
+#       "-input","$BUCKET/data/ratings.dat",
+#       "-output","$BUCKET/out/job1-1m"]}]'
 #
+# The cluster run above used BUCKET=s3://ist3134-taixuiyiu-22038756.
 # Job 2 and the Spark program were validated on a single node only.
 # ---------------------------------------------------------------------------
 set -euo pipefail
+
+BUCKET="${BUCKET:?set BUCKET to your S3 bucket, e.g. export BUCKET=s3://your-bucket}"
 
 STREAMING_JAR=/usr/lib/hadoop/hadoop-streaming.jar   # standard EMR path
 IN=/user/hadoop/movielens
@@ -79,4 +89,4 @@ hadoop jar "$STREAMING_JAR" \
 # ---------------- Inspect and persist results ------------------------------
 hdfs dfs -cat "$OUT2/part-*" | awk -F'\t' '$1=="Drama" && $2<=3'
 hdfs dfs -cat "$OUT2/part-*" > emr_job2_output.tsv
-aws s3 cp emr_job2_output.tsv s3://ist3134-victoria-2026/output/
+aws s3 cp emr_job2_output.tsv "$BUCKET/output/"
